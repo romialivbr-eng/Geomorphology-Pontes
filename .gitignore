@@ -1,0 +1,18 @@
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.coverage
+.venv/
+venv/
+.env
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Local scratch / generated outputs (not part of this project)
+outputs/
+results/
+*.log

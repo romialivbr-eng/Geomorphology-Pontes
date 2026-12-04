@@ -1,0 +1,12 @@
+# Testado com Python 3.13. Dependências diretas do projeto.
+numpy==2.3.5
+scipy==1.17.0
+pandas==2.2.3
+matplotlib==3.10.8
+ipython==9.14.0
+matplotlib-inline==0.2.2
+jupyterlab==4.5.3
+ipykernel==7.2.0
+nbformat==5.10.4
+nbclient==0.10.4
+nbconvert==7.17.1
