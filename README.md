@@ -36,9 +36,7 @@ projeto_estatistico_geomorphology/
 ├── spearman.ipynb             # matriz, valores-p, sensibilidade e dispersões
 ├── data/
 │   ├── pontes_original.csv    # matriz original de 24 pontes (ordem preservada)
-│   ├── referencia_fig6.csv    # ordem histórica e valores de Sc, Wr de maior precisão
 │   ├── resumo_geometria.csv   # referência auxiliar: Weq, Wpre, SI, IC e ωpost
-│   └── exemplo_duas_variaveis.csv # entrada do modo genérico Sc × Wr
 ├── src/
 │   ├── config.py             # parâmetros, rótulos e sementes
 │   ├── dados.py              # leitura, classificação e orientação de Ict
