@@ -1,116 +1,55 @@
-# Geomorphology — análise estatística das 24 seções de pontes
+# Geomorphology-Pontes
 
-Projeto de análise do alargamento relativo durante a inundação extrema de abril–maio de 2024 no Rio Grande do Sul. As análises são exploratórias e utilizam como variável resposta o alargamento relativo `Wr = Wpost/Wpre`, em que Wpre corresponde à abertura pré-evento da ponte.
+Data and statistical code for 24 bridge-constrained river sections in Rio Grande do Sul, Brazil (April–May 2024 flood).
 
-O projeto reúne dois notebooks Jupyter: Kruskal–Wallis para a comparação do alargamento entre classes de declividade e Spearman para a investigação das associações entre os indicadores e Wr. As tabelas e figuras são exibidas nos próprios notebooks, sem exportação de resultados para arquivos externos.
+## Files
 
-## 1. Como executar
+- `data/table_1.csv`: single site-level dataset (corresponding to manuscript Table 2) for statistical analyses, including the derived reference-width ratio Wpost/Weq.
+- `kruskal_wallis.ipynb`: both width ratios by slope class, with all observations overlaid (Figure 5).
+- `spearman.ipynb`: rank correlations of both width ratios with the same eight indicators, and Theil–Sen fits (Figure 6 and supplementary figures).
+- `src/`: analysis, data loading, validation and plotting functions.
+- `tests/`: reproducibility tests.
 
-Recomenda-se **Python 3.13** (os notebooks foram executados com Python 3.13.7). Na raiz do projeto, crie um ambiente virtual e instale as dependências:
+## Data dictionary
+
+The CSV file uses UTF-8 with BOM, semicolon delimiters and decimal points. The site order follows Table 2; the original order for the Kruskal–Wallis permutation test is retained in `src/dados.py`.
+
+| Column | Definition / unit |
+|---|---|
+| Bridge | Bridge section ID |
+| Slope_class | Low (Sc < 2%), Medium (2% ≤ Sc ≤ 4%), High (Sc > 4%) |
+| Sc | Catchment slope (%) |
+| Abasin | Catchment area (km²) |
+| Material | Dominant material |
+| Wpre | Pre-event bridge-opening width (m) |
+| Weq | Pre-event reference channel width (m) |
+| Ict | Wpre/Weq |
+| SI | Pre-event channel sinuosity |
+| Sf | Friction slope (m/m) |
+| Qpeak | Peak discharge (m³/s) |
+| hf | Flood depth (m) |
+| Wflow | Reconstructed flood-flow width (m), derived as described below |
+| IC | Wflow/Wpre, rounded to two decimal places in the original statistical matrix |
+| Omega | Total stream power (W/m) |
+| omega_pre, omega_post | Specific stream power (W/m²) |
+| Wpost | Post-event channel width (m) |
+| Wr | Wpost/Wpre |
+| Wpost_Weq | Wpost/Weq |
+
+Abasin, Material, Qpeak, Sf and Wpost use the precision available in Table 2. Wpre and Weq use the original geometry dataset; the statistical indicators retain the original analysis precision. Ict uses Wpre/Weq. Wflow was derived using the unrounded IC from the original geometry dataset, so dividing Wflow by Wpre recovers IC within its rounding precision. Sf and Qpeak are rounded table values; they may not exactly reconstruct Omega. Wpost_Weq is calculated from Wpost and Weq in the same file; Weq is a reference width, not proof of geomorphic equilibrium.
+
+## Reproduce
+
+Run from the repository root (Python 3.13):
 
 ```bash
 python -m venv .venv
-```
-
-Ative o ambiente:
-
-- Linux/macOS: `source .venv/bin/activate`
-- Windows (PowerShell): `.venv\Scripts\Activate.ps1`
-
-```bash
+# Activate the virtual environment before installing:
 python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
 python -m jupyter lab
 ```
 
-Abra `kruskal_wallis.ipynb` ou `spearman.ipynb` no JupyterLab e selecione o kernel do ambiente virtual. Para recalcular os resultados, utilize **Restart Kernel and Run All Cells**, observadas as pendências descritas abaixo.
+Open and run both notebooks. Kruskal–Wallis uses 49,999 permutations and seed 42. Spearman uses 9,999 two-sided permutations for each indicator and sample; fixed numeric seeds in `src/config.py` reproduce the original Monte Carlo values. The permutation p-values use (E+1)/(B+1). Table 3 reports nominal p-values (α = 0.05), not adjusted p-values. Both response ratios use the same Kruskal–Wallis procedure. For both Wr and Wpost/Weq, Spearman correlations are evaluated against Sc, SI, Ict, omega_pre, omega_post, Omega, hf and IC for all sites and each slope class (32 tests per response, 64 total). The original 32 Wr correlations and the previous 8 Wpost/Weq correlations are preserved. The same fixed seeds are reused for matching predictors and samples. Theil–Sen fits are descriptive, calculated on untransformed x and y; power axes use logarithmic scales for visualization. Figure 6 displays only associations with absolute Spearman rho at least `MIN_RHO = 0.70` (configurable in `src/config.py`), showing all 24 sites in each panel, with the selected sample highlighted and the other classes shown at `CONTEXT_ALPHA = 0.38` (configurable in `src/config.py`). The Theil–Sen fit, sample size, rho and nominal p-value refer only to the selected sample. This is an exploratory selection, not a significance filter. Figures are saved in the ignored `outputs/` directory as PNG and SVG. The original contextual and four hydraulic panels are retained as supplementary figures. The analysis assumes exchangeability under the null; spatial dependence and mathematical coupling may limit interpretation.
 
-## 2. Estrutura
-
-```text
-.
-├── kruskal_wallis.ipynb  # Comparação por classes de declividade e Figura 6
-├── spearman.ipynb        # Matriz de correlação, ajustes e Figura 7
-├── requirements.txt      # Dependências com versões fixadas
-├── README.md
-└── .gitignore
-```
-
-Os notebooks também dependem dos módulos Python de `src/` e dos dados carregados por esses módulos. Esses componentes não acompanharam os arquivos disponibilizados para a revisão deste README; portanto, sua estrutura atual e disponibilidade não puderam ser verificadas. A instalação de `requirements.txt` não substitui esses módulos e dados locais.
-
-## 3. Dados e classes de declividade
-
-A amostra utilizada contém 24 seções de pontes, sem valores ausentes nos resultados armazenados. As classes são recalculadas a partir da declividade Sc, em vez de utilizar os clusters históricos.
-
-| Classe | Declividade (Sc) | n |
-|---|---|---:|
-| Low | Sc < 2% | 8 |
-| Medium | 2% ≤ Sc ≤ 4% | 8 |
-| High | Sc > 4% | 8 |
-
-Os indicadores da matriz de Spearman são:
-
-| Indicador | Definição / unidade |
-|---|---|
-| Sc | Declividade (%) |
-| SI | Sinuosidade pré-evento (adimensional) |
-| Ict | Razão Wpre/Weq (adimensional) |
-| ωpre | Potência específica do escoamento referenciada à largura pré-evento (W/m²) |
-| ωpost | Potência específica do escoamento referenciada à largura pós-evento (W/m²) |
-| Ω | Potência do escoamento por unidade de comprimento do canal (W/m) |
-| hf | Profundidade da inundação (m) |
-| IC | Razão entre a largura do fluxo de inundação e Wpre (adimensional) |
-
-Conforme a documentação dos notebooks, o Ict é invertido em memória em relação à base histórica, que o registra como Weq/Wpre. Os valores de ωpre da matriz são conferidos em relação a Ω/Wpre e ωpost × Wr.
-
-## 4. Kruskal–Wallis (`kruskal_wallis.ipynb`)
-
-Compara as distribuições de Wr entre as três classes de declividade. O notebook apresenta medidas descritivas (mínimo, quartis, mediana, IQR, máximo e soma dos postos) e o boxplot da Figura 6.
-
-### Método
-
-- Estatística H calculada por postos, com correção para empates.
-- Valor-p principal estimado por 49.999 permutações de Monte Carlo, com semente 42 e tamanhos de grupos fixos.
-- Valor-p assintótico pela distribuição qui-quadrado para comparação.
-- Tamanho de efeito por postos: η²H = max(0, (H − k + 1)/(N − k)).
-- Critério de significância nominal de 5%; pós-teste de Dunn com ajuste de Holm, previsto apenas quando o teste global é significativo.
-
-A Figura 6 apresenta caixas delimitadas por Q1 e Q3, mediana e whiskers definidos pelo critério de 1,5 IQR. Os outliers são mantidos na análise.
-
-**Resultado armazenado para Sc:** H = 4,42269; p por permutação = 0,10932; η²H = 0,11537. Não houve significância nominal a 5%.
-
-> **Pendência de execução:** a análise complementar de Kruskal–Wallis por sinuosidade foi retirada das células de cálculo, mas a última célula ainda utiliza a variável `si`, que não é definida no notebook atual. A tabela conjunta armazenada é uma saída de execução anterior. Para executar o notebook integralmente em um kernel novo, é necessário adequar essa última célula à análise por declividade. A análise complementar por SI não faz parte do fluxo atual de cálculo.
-
-## 5. Spearman (`spearman.ipynb`)
-
-Avalia a associação monotônica entre Wr e oito indicadores, tanto na amostra total (n = 24) quanto em cada classe de declividade (n = 8), totalizando 32 comparações.
-
-### Método
-
-- Coeficiente de Spearman (ρ), calculado a partir dos postos médios.
-- Teste bilateral com 9.999 permutações de Monte Carlo e semente derivada de 2026 e do identificador de cada comparação.
-- Verificação por permutação exata nas classes de oito pontes (8! = 40.320 permutações); a amostra total permanece com Monte Carlo.
-- Ajustes de Benjamini–Hochberg (BH) e Holm sobre as 32 comparações.
-- Apresentação dos valores de ρ, p nominal, p exato nas classes e q de BH nas tabelas do notebook.
-
-Nos resultados armazenados, duas associações apresentam p nominal inferior a 0,05: profundidade da inundação na classe Low e IC na classe Medium. Nenhuma permanece significativa após os ajustes de multiplicidade.
-
-### Figura 7
-
-A figura apresenta quatro relações selecionadas com Wr:
-
-| Painel | Indicador | Classe destacada |
-|---|---|---|
-| (a) | Profundidade da inundação | Low |
-| (b) | IC | Medium |
-| (c) | Ict | Medium |
-| (d) | SI pré-evento | High |
-
-Cada painel contém as 24 observações. As linhas tracejadas representam ajustes descritivos de Theil–Sen para a classe destacada, restritos à faixa observada. Os quatro eixos X são lineares. A linha horizontal indica Wr = 1 e, no painel (c), a linha vertical indica Ict = 1.
-
-As dispersões dos outros quatro indicadores (Sc, ωpre, ωpost e Ω), sem ajustes, podem ser exibidas alterando `MOSTRAR_COMPLEMENTARES` para `True`. Por padrão, somente a figura principal é exibida.
-
-## 6. Limitações e interpretação
-
-Os testes não exigem normalidade, mas a interpretação dos valores-p depende da intercambialidade das observações. A possível dependência espacial entre pontes e o compartilhamento de componentes matemáticos entre alguns indicadores e Wr devem ser considerados. As associações são exploratórias e não implicam causalidade. A ausência de significância não demonstra igualdade entre classes ou ausência de associação.
-
-Os resultados citados neste README correspondem às saídas armazenadas nos notebooks; não foram recalculados durante a revisão da documentação.
+Expected results: Wr Kruskal–Wallis H = 4.42269, p = 0.10932; Wpost/Weq H = 6.755, p = 0.02764. The 32 Wr correlations (two nominally significant) and 32 Wpost/Weq correlations (five nominally significant) are reported. Shared widths can induce mathematical coupling, notably for Wpost/Weq vs Ict (Weq) and omega_post (Wpost); the nominal p-values are exploratory and not corrected for multiple comparisons. The Spearman notebook displays both full correlation tables, independent of the figure threshold. For all sites, Wpost/Weq vs Omega: rho = -0.17134, p = 0.4120; Wpost/Weq vs omega_pre: rho = -0.28609, p = 0.1747.

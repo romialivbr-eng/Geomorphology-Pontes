@@ -1,61 +1,41 @@
-"""Leitura dos dados, classificação e harmonização documentada do Ict."""
+"""Read the study CSV and classify catchment slope."""
 import numpy as np
 import pandas as pd
-from .config import DATA, VARIABLES, SC_LIMITS, SI_LIMITS, SLOPE, SINUOSITY
+from .config import DATA, SC_LIMITS, SLOPE
 
 
-def read_numeric(path, fields, id_col='Ponte'):
-    """CSV ';', UTF-8/BOM, vírgula ou ponto decimal. Vazios → NaN; erros não são imputados."""
+def read_numeric(path, fields):
     df = pd.read_csv(path, sep=';', dtype=str, encoding='utf-8-sig', keep_default_na=False)
-    missing = set([id_col, *fields]) - set(df)
+    missing = set(['Bridge', *fields]) - set(df)
     if missing:
-        raise ValueError(f'{path.name}: colunas ausentes: {sorted(missing)}')
-    df[id_col] = df[id_col].str.strip()
-    if df.empty or df[id_col].eq('').any() or df[id_col].duplicated().any():
-        raise ValueError(f'{path.name}: base vazia, ID ausente ou duplicado')
+        raise ValueError(f'{path.name}: missing columns: {sorted(missing)}')
+    df['Bridge'] = df.Bridge.str.strip()
+    if df.empty or df.Bridge.eq('').any() or df.Bridge.duplicated().any():
+        raise ValueError(f'{path.name}: empty data or invalid site IDs')
     for col in fields:
-        df[col] = pd.to_numeric(df[col].str.strip().str.replace(',', '.', regex=False).replace('', np.nan), errors='raise')
-        if np.isinf(df[col]).any():
-            raise ValueError(f'{path.name}: valor infinito em {col}')
+        df[col] = pd.to_numeric(df[col], errors='raise')
+        if not np.isfinite(df[col]).all():
+            raise ValueError(f'{path.name}: nonfinite value in {col}')
     return df
 
 
-def classify(series, limits, labels, inclusive_upper=True):
-    """Sc: <2, [2,4], >4; SI: <1.25, [1.25,1.50), ≥1.50. NaN fica ausente."""
-    a, b = limits
-    second = series.le(b) if inclusive_upper else series.lt(b)
-    values = np.select([series.lt(a), second], labels[:2], default=labels[2])
-    return pd.Series(values, index=series.index, dtype='string').where(series.notna())
+def classify_slope(series):
+    a, b = SC_LIMITS
+    return pd.Series(np.select([series.lt(a), series.le(b)], SLOPE[:2], default=SLOPE[2]),
+                     index=series.index, dtype='string').where(series.notna())
 
 
 def load_bridges(data_dir=DATA):
-    """Preserva a ordem original da matriz; não usa Grupo_Cluster para definir Sc."""
-    df = read_numeric(data_dir / 'pontes_original.csv', ['Wr', *VARIABLES])
-    df['Ict_original'] = df['Ict']
-    df['Ict'] = 1 / df['Ict_original']  # Weq/Wpre → Wpre/Weq (Eq. do manuscrito)
-    df['Slope'] = classify(df.Sc_percent, SC_LIMITS, SLOPE)
-    df['Sinuosity'] = classify(df.SI_pre, SI_LIMITS, SINUOSITY, inclusive_upper=False)
-    return df
+    fields = ['Sc','SI','omega_pre','omega_post','Omega','hf','IC','Wr','Ict',
+              'Wpre','Weq','Wpost','Wflow','Sf','Qpeak','Abasin','Wpost_Weq']
+    return read_numeric(data_dir / 'table_1.csv', fields)
 
 
-def fig6_order(df, data_dir=DATA):
-    """Reproduz a ordem de linhas histórica da Fig. 6, sem trocar os valores da base."""
-    ref = read_numeric(data_dir / 'referencia_fig6.csv', ['Wr', 'Sc_percent'])
-    if set(ref.Ponte) != set(df.Ponte):
-        raise ValueError('IDs da referência Fig. 6 diferentes da base')
-    ordered = df.set_index('Ponte').loc[ref.Ponte].reset_index()
-    if not np.allclose(ordered[['Wr','Sc_percent']], ref[['Wr','Sc_percent']], rtol=0, atol=6e-9, equal_nan=True):
-        raise ValueError('Valores da Fig. 6 incompatíveis com a base principal')
-    return ordered
+# Original input order for the Fig. 6 Monte Carlo sequence.
+FIG6_SITES = ['São João', 'Santiago', 'São Vicente', 'Quevedos', 'Cacequi', 'Invernadinha', 'R-SC-287', 'Itaara', 'E. Pedro Fernandes', 'Três Barras Jusante', 'Manoel Alvez', 'R. Querino Rosa', 'Est. Daniel Rizzi', 'E. dos Piasentins', 'Veado', 'R. Fontoura Ilha', 'Linha Sete', 'Barbosa', 'Quilombo', 'Santo Antônio', 'Toaldo', 'Giacomini', 'Lobato Upstream', 'Lobato Downstream']
 
 
-def load_pair(path=DATA / 'exemplo_duas_variaveis.csv'):
-    """Entrada genérica Ponte;X;Y, preservada do notebook de duas variáveis."""
-    return read_numeric(path, ['X','Y'])
-
-
-def with_full_ic(df, data_dir=DATA):
-    """Cópia para sensibilidade: IC sem o arredondamento a duas casas da matriz."""
-    ref=read_numeric(data_dir/'resumo_geometria.csv',['IC'],id_col='Bridge')
-    out=df.copy();out['Ic']=ref.set_index('Bridge').loc[df.Ponte,'IC'].to_numpy()
-    return out
+def fig6_order(df):
+    if set(FIG6_SITES) != set(df.Bridge):
+        raise ValueError('IDs da Fig. 6 diferentes da base')
+    return df.set_index('Bridge').loc[FIG6_SITES].reset_index()

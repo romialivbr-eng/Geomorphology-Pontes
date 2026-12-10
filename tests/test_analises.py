@@ -1,15 +1,16 @@
-"""Regression tests using the manuscript's published precision and independent checks."""
+"""Regression tests for the two reported statistical analyses."""
 import unittest
-import itertools
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr, kruskal
-from src.config import SLOPE, SINUOSITY, SC_LIMITS, SI_LIMITS
-from src.dados import load_bridges, fig6_order, classify, with_full_ic, load_pair
+from src.config import SLOPE, VARIABLES, GROUPS, SP_SEEDS, SP_B, CONTEXT_ALPHA
+from src.dados import load_bridges, fig6_order, classify_slope
 from src.validacao import validate_study
-from src.kruskal import run_kw, dunn_if_significant
-from src.spearman import matrix, correlation, pair_analysis
-from src.estatistica import adjust_p
+from src.kruskal import run_kw
+from src.spearman import matrix, correlation
+from src.tabelas import sp_matrix
+from src.visualizacoes import boxplot, scatter_panels, strong_correlations, hydraulic_panels, supplementary_panels
+import matplotlib.pyplot as plt
 
 
 class Analyses(unittest.TestCase):
@@ -17,29 +18,30 @@ class Analyses(unittest.TestCase):
     def setUpClass(cls):
         cls.df = load_bridges()
         cls.sp = matrix(cls.df)
-        cls.kw = run_kw(fig6_order(cls.df), 'Slope', SLOPE)
+        cls.kw = run_kw(fig6_order(cls.df))
+        cls.kw_ref = run_kw(fig6_order(cls.df), response="Wpost_Weq")
+        cls.sp_ref = matrix(cls.df, response="Wpost_Weq")
 
     def test_base(self):
-        audit=validate_study(self.df)
-        self.assertEqual(list(audit['classes'].values()), [8,8,8])
-        self.assertEqual(audit['ausentes'],0)
-        self.assertEqual(audit['cluster_antigo'],{'1':8,'2':11,'3':5})
+        self.assertEqual(list(validate_study(self.df)['classes'].values()), [8,8,8])
+        self.assertEqual(set(self.df.columns), set('Bridge Slope_class Sc Abasin Material Wpre Weq Ict SI Sf Qpeak hf Wflow IC Omega omega_pre omega_post Wpost Wr Wpost_Weq'.split()))
+
+    def test_reference_width_ratio(self):
+        np.testing.assert_allclose(self.df.Wpost_Weq, self.df.Wpost/self.df.Weq, rtol=0, atol=1e-10)
+        bad = self.df.copy()
+        bad.loc[0, 'Wpost_Weq'] += 0.1
+        with self.assertRaisesRegex(ValueError, 'Wpost_Weq'):
+            validate_study(bad)
 
     def test_boundaries(self):
-        self.assertEqual(classify(pd.Series([1.99,2,4,4.01]),SC_LIMITS,SLOPE).tolist(), ['Low','Medium','Medium','High'])
-        self.assertEqual(classify(pd.Series([1.24,1.25,1.49,1.5]),SI_LIMITS,SINUOSITY,False).tolist(),['Low','Intermediate','Intermediate','High'])
+        self.assertEqual(classify_slope(pd.Series([1.99,2,4,4.01])).tolist(), ['Low','Medium','Medium','High'])
 
     def test_kruskal(self):
-        r=self.kw
+        r = self.kw
         self.assertAlmostEqual(r['H'],4.422691637630668,12)
         self.assertAlmostEqual(r['p'],.10932,10)
         self.assertEqual(r['summary']['Rank sum'].tolist(),[79,134,87])
-        self.assertAlmostEqual(r['p_chi2'],np.exp(-r['H']/2),12)
-        self.assertIsNone(dunn_if_significant(r))
-        self.assertAlmostEqual(run_kw(self.df,'Slope',SLOPE)['p'],.10796,10)
-        si=run_kw(fig6_order(self.df),'Sinuosity',SINUOSITY)
-        self.assertAlmostEqual(si['H'],3.749794108330691,12)
-        self.assertAlmostEqual(si['p'],.15438,10)
+        self.assertAlmostEqual(r['H'],kruskal(*[self.df.loc[self.df.Slope_class==g,'Wr'] for g in SLOPE]).statistic,12)
 
     def test_spearman_matrix(self):
         rho=np.array([[.111,.595,-.167,.120],[-.144,-.262,-.071,-.452],[-.026,-.310,-.476,-.048],[-.033,-.286,.214,.048],[-.311,-.286,-.167,-.476],[-.027,-.333,.108,.143],[-.320,-.857,-.386,-.238],[.034,-.238,.874,.548]])
@@ -47,53 +49,95 @@ class Analyses(unittest.TestCase):
         np.testing.assert_array_equal(self.sp.rho.to_numpy().reshape(8,4).round(3),rho)
         np.testing.assert_allclose(self.sp.p.to_numpy().reshape(8,4),p,atol=1e-12,rtol=0)
         for row in self.sp.itertuples():
-            d=self.df if row.group=='All' else self.df[self.df.Slope==row.group]
+            d=self.df if row.group=='All' else self.df[self.df.Slope_class==row.group]
             self.assertAlmostEqual(row.rho,spearmanr(d[row.variable],d.Wr).statistic,12)
         self.assertEqual((self.sp.p<.05).sum(),2)
-        self.assertEqual((self.sp.q_BH<.05).sum(),0)
-        self.assertEqual((self.sp.p_Holm<.05).sum(),0)
-        nominal=self.sp[self.sp.p<.05]
-        np.testing.assert_allclose(nominal.p_exact,[432/40320,320/40320])
 
-    def test_exact_small_ties(self):
-        x=np.array([1,1,3,4]);y=np.array([2,4,4,1]);r=correlation(x,y,B=99)
-        obs=abs(spearmanr(x,y).statistic)
-        brute=np.mean([abs(spearmanr(x,v).statistic)>=obs-1e-12 for v in itertools.permutations(y)])
-        self.assertAlmostEqual(r['p_exact'],brute,12)
+    def test_kruskal_reference(self):
+        r = self.kw_ref
+        self.assertAlmostEqual(r['H'], 6.755, 12)
+        self.assertAlmostEqual(r['p'], .02764, 10)
+        self.assertEqual(r['summary']['Rank sum'].tolist(), [89,141,70])
+        self.assertAlmostEqual(r['H'], kruskal(*[self.df.loc[self.df.Slope_class==g,'Wpost_Weq'] for g in SLOPE]).statistic, 12)
 
-    def test_missing_constant(self):
-        r=correlation([1,2,3,4,np.nan],[1,3,2,4,6],B=99)
-        self.assertEqual((r['n'],r['excluded']),(4,1))
-        self.assertEqual(correlation([1,1,1,1],[1,2,3,4],B=9)['status'],'constant variable')
-        self.assertEqual(correlation([1,2],[2,1],B=9)['status'],'insufficient pairs')
-        self.assertTrue(np.isnan(correlation([1,1,1,1],[1,2,3,4],B=9)['p']))
-        d=pd.DataFrame({'Wr':[1.,2.,3.,4.,np.nan],'g':['a','a','b','b','b']})
-        self.assertEqual(run_kw(d,'g',['a','b'],B=99)['excluded'],1)
-        with self.assertRaises(ValueError): run_kw(d.assign(Wr=1),'g',['a','b'],B=9)
-        with self.assertRaises(ValueError): run_kw(d,'g',['a','b','c'],B=9)
+    def test_spearman_reference(self):
+        self.assertEqual(len(self.sp_ref), 32)
+        self.assertEqual(self.sp_ref.variable.unique().tolist(), list(VARIABLES))
+        self.assertEqual(list(zip(self.sp_ref.variable, self.sp_ref.group)),
+                         [(v, g) for v in VARIABLES for g in GROUPS])
+        rho = np.array([[-.078,.881,-.286,.012], [.009,.333,-.595,-.024],
+                        [.552,.310,.452,.571], [-.286,-.095,-.095,-.571],
+                        [-.488,-.095,-.167,-.857], [-.171,-.238,.204,-.429],
+                        [-.196,-.952,-.313,-.643], [-.190,-.524,.659,.333]])
+        p = np.array([[.7148,.0076,.5116,.9897], [.9710,.4192,.1321,.9788],
+                      [.0069,.4602,.2670,.1451], [.1747,.8400,.8382,.1528],
+                      [.0162,.8383,.7020,.0096], [.4120,.5815,.6402,.3026],
+                      [.3556,.0013,.4423,.0905], [.3720,.1882,.0909,.4290]])
+        np.testing.assert_array_equal(self.sp_ref.rho.to_numpy().reshape(8,4).round(3), rho)
+        np.testing.assert_allclose(self.sp_ref.p.to_numpy().reshape(8,4), p, rtol=0, atol=1e-12)
+        for row in self.sp_ref.itertuples():
+            d = self.df if row.group=='All' else self.df[self.df.Slope_class==row.group]
+            self.assertAlmostEqual(row.rho, spearmanr(d[row.variable], d.Wpost_Weq).statistic, 12)
+            self.assertEqual(row.n, len(d))
+            self.assertEqual(row.B, SP_B)
+            self.assertEqual(row.seed, SP_SEEDS[row.variable][GROUPS.index(row.group)])
+        self.assertEqual(sp_matrix(self.sp_ref).shape, (8,8))
+        self.assertEqual((self.sp_ref.p < .05).sum(), 5)
 
-    def test_adjustments(self):
-        np.testing.assert_allclose(adjust_p([.01,.04,.03,np.nan]),[.03,.04,.04,np.nan],equal_nan=True)
-        np.testing.assert_allclose(adjust_p([.01,.04,.03], 'Holm'),[.03,.06,.06])
+    def test_plot_data(self):
+        results = {'Wr': self.kw, 'Wpost_Weq': self.kw_ref}
+        f = boxplot(self.df, results)
+        try:
+            self.assertEqual(len(f.axes), 2)
+            for ax, response in zip(f.axes, results):
+                for points, g in zip(ax.collections, SLOPE):
+                    np.testing.assert_allclose(np.sort(points.get_offsets()[:,1]), np.sort(self.df.loc[self.df.Slope_class==g,response]))
+                self.assertEqual(sum(len(c.get_offsets()) for c in ax.collections), 24)
+                self.assertEqual(len(ax.texts), 0)
+        finally: plt.close(f)
+        f = hydraulic_panels(self.df, pd.concat([self.sp,self.sp_ref]))
+        try:
+            self.assertEqual(len(f.axes), 4)
+            for ax, (response,v) in zip(f.axes, [(r,v) for r in results for v in ['Omega','omega_pre']]):
+                self.assertEqual(ax.get_xscale(),'log')
+                self.assertEqual(len(ax.collections),3)
+                for points,g in zip(ax.collections,SLOPE):
+                    np.testing.assert_allclose(points.get_offsets(),self.df.loc[self.df.Slope_class==g,[v,response]].to_numpy())
+        finally: plt.close(f)
+        f = supplementary_panels(self.df)
+        self.assertEqual(len(f.axes),4)
+        plt.close(f)
 
-    def test_dunn_conditional(self):
-        d=pd.DataFrame({'Wr':np.arange(15.),'g':np.repeat(['a','b','c'],5)})
-        r=run_kw(d,'g',['a','b','c'],B=999)
-        self.assertLess(r['p'],.05)
-        p=dunn_if_significant(r)
-        self.assertEqual(len(p),3)
-        self.assertTrue((p['p Holm']>=p.p).all())
+    def test_strong_panels(self):
+        results = pd.concat([self.sp, self.sp_ref], ignore_index=True)
+        selected = strong_correlations(results)
+        self.assertEqual(list(zip(selected.response, selected.variable, selected.group)),
+                         [('Wr','hf','Low'), ('Wr','IC','Medium'),
+                          ('Wpost_Weq','Sc','Low'), ('Wpost_Weq','omega_post','High'),
+                          ('Wpost_Weq','hf','Low')])
+        f = scatter_panels(self.df, results)
+        try:
+            self.assertEqual(len(f.axes), 5)
+            for ax, row in zip(f.axes, selected.itertuples()):
+                d = self.df[self.df.Slope_class == row.group]
+                self.assertEqual(len(ax.collections), 3)
+                self.assertEqual(sum(len(c.get_offsets()) for c in ax.collections), 24)
+                for points, g in zip(ax.collections, SLOPE):
+                    subset = self.df[self.df.Slope_class == g]
+                    np.testing.assert_allclose(points.get_offsets(),
+                                               subset[[row.variable, row.response]].to_numpy())
+                    self.assertEqual(points.get_alpha(), 1.0 if g == row.group else CONTEXT_ALPHA)
+                self.assertEqual(len(ax.lines), 2)  # reference and fit
+                self.assertAlmostEqual(min(ax.lines[1].get_xdata()), d[row.variable].min())
+                self.assertAlmostEqual(max(ax.lines[1].get_xdata()), d[row.variable].max())
+        finally: plt.close(f)
+        f = scatter_panels(self.df, results, 1.0)
+        try: self.assertEqual(len(f.axes), 0)
+        finally: plt.close(f)
 
-    def test_ic_sensitivity(self):
-        r=matrix(with_full_ic(self.df),variables=['Ic']).query("group=='Medium'").iloc[0]
-        self.assertAlmostEqual(r.rho,.8809523809523809,12)
-        self.assertAlmostEqual(r.p,.0070,12)
-
-    def test_generic(self):
-        d=load_pair();r=pair_analysis(d)
-        self.assertAlmostEqual(r.iloc[0].rho,spearmanr(d.X,d.Y).statistic,12)
-        self.assertAlmostEqual(r.iloc[0].p_used,.60515,12)
-        with self.assertRaises(ValueError): pair_analysis(d,groups={'invalid':['not an id']},B=9)
+    def test_invalid_pairs(self):
+        for x,y in [([1,1,1,1],[1,2,3,4]), ([1,2],[2,1]), ([1,2,3,np.nan],[1,2,3,4])]:
+            with self.assertRaises(ValueError): correlation(x,y,B=9)
 
     def test_duplicate_id(self):
         with self.assertRaises(ValueError): validate_study(pd.concat([self.df,self.df.iloc[:1]]))
