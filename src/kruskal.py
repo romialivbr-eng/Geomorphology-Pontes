@@ -6,7 +6,7 @@ from .config import KW_B, KW_SEED, SLOPE, RESPONSES
 
 
 def run_kw(df, B=KW_B, seed=KW_SEED, *, response="Wr"):
-    """Compare either width ratio across the three catchment slope classes."""
+    """Compare the width ratio across the three catchment slope classes."""
     if response not in RESPONSES:
         raise ValueError(f"Unknown response: {response}")
     group_col, labels = "Slope_class", SLOPE

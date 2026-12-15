@@ -1,4 +1,4 @@
-"""Two-sided Spearman permutation tests for Table 3."""
+"""Two-sided Spearman permutation tests."""
 import numpy as np
 import pandas as pd
 from scipy.stats import rankdata
@@ -28,7 +28,7 @@ def correlation(x, y, *, B=SP_B, seed=2026):
 
 
 def matrix(df, *, response="Wr"):
-    """The same eight indicators for either width ratio."""
+    """Eight indicators for the width ratio."""
     if response not in RESPONSES:
         raise ValueError(f"Unknown response: {response}")
     rows = []

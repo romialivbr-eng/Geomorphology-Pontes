@@ -1,4 +1,4 @@
-"""Tables displayed by the two notebooks."""
+"""Analysis tables."""
 import pandas as pd
 from .config import VARIABLES, GROUPS
 

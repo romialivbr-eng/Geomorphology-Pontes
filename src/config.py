@@ -9,9 +9,7 @@ CONTEXT_ALPHA = 0.38
 SC_LIMITS = (2., 4.)
 SLOPE = ('Low', 'Medium', 'High')
 GROUPS = ('All', *SLOPE)
-RESPONSES = ('Wr', 'Wpost_Weq')
-RESPONSE_LABELS = {'Wr': r'$W_r$', 'Wpost_Weq': r'$W_{post}/W_{eq}$'}
-HYDRAULIC_VARIABLES = ('Omega', 'omega_pre')
+RESPONSES = ('Wr',)
 VARIABLES = {
     'Sc': 'Sc (%)', 'SI': 'SI', 'Ict': 'Ict',
     'omega_pre': 'ωpre (W/m²)', 'omega_post': 'ωpost (W/m²)',
@@ -25,7 +23,7 @@ AXIS_LABELS = {
     'omega_pre': r'Specific stream power, $\omega_{pre}$ (W m$^{-2}$)',
     'omega_post': r'Specific stream power, $\omega_{post}$ (W m$^{-2}$)',
     'Omega': r'Total stream power, $\Omega$ (W m$^{-1}$)',
-    'hf': 'Flood depth (m)', 'IC': 'Operational confinement index (IC)',
+    'hf': 'Flood depth (m)', 'IC': 'Relative flood-flow width (IC)',
 }
 COLORS = dict(zip(SLOPE, ('#0072B2', '#D55E00', '#009E73')))
 MARKERS = dict(zip(SLOPE, ('o', 's', '^')))
